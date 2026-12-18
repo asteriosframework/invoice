@@ -1,0 +1,60 @@
+
+{
+    "name": "asterios/invoice",
+    "description": "A native, framework-independent PHP library for creating, reading, validating and rendering electronic invoices in ZUGFeRD, Factur-X and XRechnung formats.",
+    "type": "library",
+    "license": "MIT",
+    "homepage": "https://github.com/asteriosframework/invoice",
+    "keywords": [
+        "asterios",
+        "invoice",
+        "e-invoice",
+        "einvoice",
+        "zugferd",
+        "factur-x",
+        "xrechnung",
+        "en16931",
+        "cii",
+        "ubl",
+        "pdf",
+        "xml"
+    ],
+    "support": {
+        "issues": "https://github.com/asteriosframework/invoice/issues",
+        "source": "https://github.com/asteriosframework/invoice"
+    },
+    "require": {
+        "php": "^8.3"
+    },
+    "require-dev": {
+        "pestphp/pest": "^4.7",
+        "phpstan/phpstan": "^2.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "Asterios\\Invoice\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Asterios\\Invoice\\Tests\\": "tests/"
+        }
+    },
+    "scripts": {
+        "test": "pest",
+        "analyse": "phpstan analyse",
+        "check": [
+            "@test",
+            "@analyse"
+        ]
+    },
+    "config": {
+        "sort-packages": true,
+        "allow-plugins": {
+            "pestphp/pest-plugin": true
+        }
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
+}
+
