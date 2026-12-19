@@ -1,0 +1,1 @@
+RUN (apt-get update || true) && apt-get install -y --only-upgrade 'php*'
