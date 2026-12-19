@@ -8,21 +8,28 @@ use Asterios\Invoice\Model\Item;
 use Asterios\Invoice\Model\Party;
 use Asterios\Invoice\Model\Payment;
 use Asterios\Invoice\Model\Totals;
+use DateTimeImmutable;
 
-final class Invoice
+final readonly class Invoice
 {
     /**
      * @param list<Item> $items
+     * @param array<string, mixed> $additionalData
      */
     public function __construct(
-        public readonly string $number,
-        public readonly \DateTimeImmutable $issueDate,
-        public readonly Party $seller,
-        public readonly Party $buyer,
-        public readonly array $items = [],
-        public readonly ?\DateTimeImmutable $dueDate = null,
-        public readonly ?Payment $payment = null,
-        public readonly ?Totals $totals = null,
+        public string $number,
+        public DateTimeImmutable $issueDate,
+        public Party $seller,
+        public Party $buyer,
+        public array $items = [],
+        public ?DateTimeImmutable $dueDate = null,
+        public ?Payment $payment = null,
+        public ?Totals $totals = null,
+        public ?string $buyerReference = null,
+        public ?string $profile = null,
+        public ?string $format = null,
+        public ?string $specificationVersion = null,
+        public array $additionalData = [],
     ) {
     }
 }
