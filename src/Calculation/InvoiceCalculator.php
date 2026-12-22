@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Asterios\Invoice\Calculation;
 
+use Asterios\Invoice\Exception\InvoiceTaxCalculationException;
 use Asterios\Invoice\Model\Item;
 use Asterios\Invoice\Model\Money;
 use Asterios\Invoice\Model\Totals;
@@ -26,8 +27,10 @@ final readonly class InvoiceCalculator
 
         /** @var array<string, array{
          *     category: string,
-         *     rate: string,
-         *     taxableAmount: string
+         *     rate: ?string,
+         *     taxableAmount: string,
+         *     exemptionReasonCode: ?string,
+         *     exemptionReason: ?string
          * }> $taxGroups
          */
         $taxGroups = [];
@@ -35,6 +38,33 @@ final readonly class InvoiceCalculator
         $lineTotal = new Money('0.00');
 
         foreach ($items as $item) {
+            if (!in_array($item->tax->category, ['S', 'Z', 'E', 'AE', 'G', 'K', 'O'], true)) {
+                throw new InvoiceTaxCalculationException(
+                    sprintf('Unsupported tax category "%s".', $item->tax->category),
+                );
+            }
+
+            $category = $item->tax->category;
+            $rate = $this->normalizeTaxRate($item->tax->rate);
+
+            if ($rate !== null) {
+                $rate = (new Money($rate))->amount();
+            }
+
+            if ($category === 'O') {
+                if ($rate !== null) {
+                    throw new InvoiceTaxCalculationException('Tax category "O" must not have a tax rate.',);
+                }
+            } elseif ($category === 'S') {
+                if ($rate === null || (new Money($rate))->amount() === '0.00') {
+                    throw new InvoiceTaxCalculationException('Standard VAT category "S" requires a tax rate greater than zero.',);
+                }
+            } elseif ($rate === null || (new Money($rate))->amount() !== '0.00') {
+                throw new InvoiceTaxCalculationException(
+                    sprintf('Tax category "%s" requires a zero tax rate.', $category),
+                );
+            }
+
             $lineNetAmount = $this->decimalCalculator->round($this->decimalCalculator->multiply($item->quantity, $item->unitPrice), 2);
 
             $lineNetMoney = new Money($lineNetAmount);
@@ -43,13 +73,20 @@ final readonly class InvoiceCalculator
 
             $calculatedItems[] = new CalculatedItem(item: $item, lineNetAmount: $lineNetAmount,);
 
-            $taxKey = $item->tax->category . ':' . $item->tax->rate;
+            $taxKey = hash('sha256', serialize([
+                $category,
+                $rate,
+                $item->tax->exemptionReasonCode,
+                $item->tax->exemptionReason,
+            ]));
 
             if (!isset($taxGroups[$taxKey])) {
                 $taxGroups[$taxKey] = [
-                    'category' => $item->tax->category,
-                    'rate' => $item->tax->rate,
+                    'category' => $category,
+                    'rate' => $rate,
                     'taxableAmount' => '0.00',
+                    'exemptionReasonCode' => $item->tax->exemptionReasonCode,
+                    'exemptionReason' => $item->tax->exemptionReason,
                 ];
             }
 
@@ -65,12 +102,24 @@ final readonly class InvoiceCalculator
         $taxTotal = new Money('0.00');
 
         foreach ($taxGroups as $taxGroup) {
-            $taxRateFactor = $this->decimalCalculator->multiply($taxGroup['rate'], '0.01');
+            if ($taxGroup['category'] === 'S') {
+                $rate = $taxGroup['rate'];
 
-            $taxAmount = (new Money(
-                $this->decimalCalculator->round($this->decimalCalculator->multiply($taxGroup['taxableAmount'], $taxRateFactor), 2),
-            ))->amount();
-            
+                if ($rate === null) {
+                    throw new InvoiceTaxCalculationException(
+                        'Standard VAT category "S" requires a tax rate.',
+                    );
+                }
+
+                $taxRateFactor = $this->decimalCalculator->multiply($rate, '0.01');
+
+                $taxAmount = (new Money(
+                    $this->decimalCalculator->round($this->decimalCalculator->multiply($taxGroup['taxableAmount'], $taxRateFactor), 2),
+                ))->amount();
+            } else {
+                $taxAmount = '0.00';
+            }
+
             $taxMoney = new Money($taxAmount);
 
             $taxTotal = $taxTotal->add($taxMoney);
@@ -80,6 +129,8 @@ final readonly class InvoiceCalculator
                 rate: $taxGroup['rate'],
                 taxableAmount: $taxGroup['taxableAmount'],
                 taxAmount: $taxAmount,
+                exemptionReasonCode: $taxGroup['exemptionReasonCode'],
+                exemptionReason: $taxGroup['exemptionReason'],
             );
         }
 
@@ -99,5 +150,20 @@ final readonly class InvoiceCalculator
             taxSummaries: $taxSummaries,
             totals: $totals,
         );
+    }
+
+    private function normalizeTaxRate(?string $rate): ?string
+    {
+        if ($rate === null) {
+            return null;
+        }
+
+        if (!preg_match('/^\d+(?:\.\d{1,2})?$/', $rate)) {
+            throw new InvoiceTaxCalculationException(sprintf('Invalid tax rate "%s".', $rate),);
+        }
+
+        [$integerPart, $fractionalPart] = array_pad(explode('.', $rate, 2), 2, '0');
+
+        return $integerPart . '.' . str_pad($fractionalPart, 2, '0');
     }
 }
